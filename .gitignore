@@ -1,0 +1,46 @@
+# macOS, IDE and builds
+.DS_Store
+.idea/
+*.iml
+target/
+out/
+*.class
+
+# Secrets and machine-specific settings
+.env
+.env.*
+!.env.example
+application-local.properties
+application-local.yml
+application-local.yaml
+*.pem
+*.key
+*.p12
+*.jks
+*.postman_environment.json
+
+# Embedded databases and logs
+*.mv.db
+*.trace.db
+*.lock.db
+*.db
+*.log
+logs/
+
+# FaultLens local files and exports
+*.env
+*.env.*
+*.bak
+*.local.properties
+*.local.yml
+*.local.yaml
+application-local.*
+application-secrets.*
+.my.cnf
+.mylogin.cnf
+*.dump
+*.sql.gz
+*.sql
+!/database/setup.sql
+/faultlens/data/
+/cloudbill/data/

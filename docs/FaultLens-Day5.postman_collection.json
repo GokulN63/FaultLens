@@ -1,0 +1,1950 @@
+{
+  "info": {
+    "name": "FaultLens AI · Day 5 · Step 13",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run locally once in order with run.zsh start. Creates four synthetic incidents in the selected test database. History comparisons assume no concurrent writers. Stop on the first failed or skipped step."
+  },
+  "item": [
+    {
+      "name": "01 · Health",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/actuator/health",
+        "description": "Health"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "['next','ids','missing','latest','prediction','metrics','summary','tag'].forEach(k => cv.unset('fl13_'+k));",
+              "cv.set('fl13_next','1');",
+              "",
+              "if (cv.get('fl13_next') !== '1') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('01 | Health | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  pm.expect(r.status).to.equal('UP');",
+              "  cv.set('fl13_next','2');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "02 · Baseline and empty-history check",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents",
+        "description": "Baseline and empty-history check"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '2') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('02 | Baseline and empty-history check | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  ok(Array.isArray(r),'history is an array');",
+              "  const ids = r.map(row=>row.id);",
+              "  ok(new Set(ids).size===ids.length && ids.every(x=>Number.isSafeInteger(x) && x>0),'unique, positive, JS-safe IDs');",
+              "  const utc = str => {",
+              "    ok(typeof str === 'string' && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z$/.test(str),'UTC timestamp');",
+              "    return str.slice(0,19)+str.slice(19,-1).replace('.','').padEnd(9,'0');",
+              "  };",
+              "  r.forEach((row,i)=>{",
+              "    pm.expect(Object.keys(row).sort()).to.eql(['agreementPercentage','applicationName','createdAt','id','predictedCause','status']);",
+              "    const now = utc(row.createdAt);",
+              "    if (i) {",
+              "      const previous = utc(r[i-1].createdAt);",
+              "      ok(previous>now || (previous===now && r[i-1].id>row.id),'newest first, descending ID on ties');",
+              "    }",
+              "  });",
+              "  ",
+              "  save('ids',ids);",
+              "  const taken=new Set(ids);",
+              "  let missing=1;",
+              "  while(taken.has(missing))missing++;",
+              "  save('missing',missing);",
+              "  if (r.length===0) { pm.expect(r).to.eql([]); console.log('Empty history verified'); }",
+              "  else {console.log('Existing rows',ids.length,'Empty history needs the separate MVC check');}",
+              "  cv.set('fl13_next','3');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "03 · Unknown positive ID",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents/{{fl13_missing}}",
+        "description": "Unknown positive ID"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '3') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');",
+              "pm.variables.set('fl13_missing', cv.get('fl13_missing'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('03 | Unknown positive ID | HTTP 404', function () {",
+              "  pm.expect(pm.response.code).to.equal(404);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  pm.expect(Object.keys(r).sort()).to.eql(['error','fieldErrors','message','path','status']);",
+              "  ok(r.status===404 && r.path==='/api/incidents/'+read('missing') && typeof r.message==='string' && r.message.length>0 && r.fieldErrors!==null && typeof r.fieldErrors==='object','ApiError contract');",
+              "  pm.expect(r.message).to.equal('Incident not found');",
+              "  cv.set('fl13_next','4');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "04 · Invalid ID abc",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents/abc",
+        "description": "Invalid ID abc"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '4') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('04 | Invalid ID abc | HTTP 400', function () {",
+              "  pm.expect(pm.response.code).to.equal(400);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  pm.expect(Object.keys(r).sort()).to.eql(['error','fieldErrors','message','path','status']);",
+              "  ok(r.status===400 && r.path===\"/api/incidents/abc\" && typeof r.message==='string' && r.message.length>0 && r.fieldErrors!==null && typeof r.fieldErrors==='object','ApiError contract');",
+              "  pm.expect(r.message).to.equal('Incident ID must be a positive integer');",
+              "  cv.set('fl13_next','5');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "05 · Invalid ID 0",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents/0",
+        "description": "Invalid ID 0"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '5') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('05 | Invalid ID 0 | HTTP 400', function () {",
+              "  pm.expect(pm.response.code).to.equal(400);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  pm.expect(Object.keys(r).sort()).to.eql(['error','fieldErrors','message','path','status']);",
+              "  ok(r.status===400 && r.path===\"/api/incidents/0\" && typeof r.message==='string' && r.message.length>0 && r.fieldErrors!==null && typeof r.fieldErrors==='object','ApiError contract');",
+              "  pm.expect(r.message).to.equal('Incident ID must be a positive integer');",
+              "  cv.set('fl13_next','6');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "06 · Invalid ID -1",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents/-1",
+        "description": "Invalid ID -1"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '6') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('06 | Invalid ID -1 | HTTP 400', function () {",
+              "  pm.expect(pm.response.code).to.equal(400);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  pm.expect(Object.keys(r).sort()).to.eql(['error','fieldErrors','message','path','status']);",
+              "  ok(r.status===400 && r.path===\"/api/incidents/-1\" && typeof r.message==='string' && r.message.length>0 && r.fieldErrors!==null && typeof r.fieldErrors==='object','ApiError contract');",
+              "  pm.expect(r.message).to.equal('Incident ID must be a positive integer');",
+              "  cv.set('fl13_next','7');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "07 · Invalid ID 9223372036854775808",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents/9223372036854775808",
+        "description": "Invalid ID 9223372036854775808"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '7') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('07 | Invalid ID 9223372036854775808 | HTTP 400', function () {",
+              "  pm.expect(pm.response.code).to.equal(400);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  pm.expect(Object.keys(r).sort()).to.eql(['error','fieldErrors','message','path','status']);",
+              "  ok(r.status===400 && r.path===\"/api/incidents/9223372036854775808\" && typeof r.message==='string' && r.message.length>0 && r.fieldErrors!==null && typeof r.fieldErrors==='object','ApiError contract');",
+              "  pm.expect(r.message).to.equal('Incident ID must be a positive integer');",
+              "  cv.set('fl13_next','8');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "08 · HEALTHY · no insert",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/analyze",
+        "description": "Synthetic Day 4 regression request. Expected HEALTHY. Agreement describes neighbor votes.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"apiP95Ms\": 221,\n  \"sqlP95Ms\": 31,\n  \"paymentP95Ms\": 155,\n  \"dbWaitP95Ms\": 11,\n  \"poolUsedPct\": 41.3,\n  \"errorPct\": 0.2\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '8') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('08 | HEALTHY · no insert | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  const labels=['HEALTHY','SLOW_SQL','PAYMENT_DELAY','POOL_SATURATION'];",
+              "  const counts={HEALTHY:0,SLOW_SQL:0,PAYMENT_DELAY:0,POOL_SATURATION:0};",
+              "  ok(r.totalNeighbors===5 && Array.isArray(r.neighbors) && r.neighbors.length===5,'five neighbors');",
+              "  r.neighbors.forEach((n,i)=>{",
+              "    ok(labels.includes(n.label) && Number.isFinite(n.distance) && n.distance>=0,'label and distance');",
+              "    ok(i===0 || r.neighbors[i-1].distance<=n.distance,'ranked by distance');",
+              "    counts[n.label]++;",
+              "  });",
+              "  pm.expect(r.votes).to.eql(counts);",
+              "  const top=Math.max(...Object.values(counts));",
+              "  ok(r.topVotes===top && r.agreementPercentage===20*top,'vote count and agreement');",
+              "  ok(r.cause===(top<3?'REVIEW':labels.find(k=>counts[k]===top)),'majority rule');",
+              "  ",
+              "  pm.expect(r.cause).to.equal(\"HEALTHY\");",
+              "  pm.expect(r.neighbors.map(n=>n.caseId)).to.eql([\"train-233\",\"train-322\",\"train-049\",\"train-365\",\"train-033\"]);",
+              "  pm.expect(r.votes).to.eql({\"HEALTHY\":5,\"SLOW_SQL\":0,\"PAYMENT_DELAY\":0,\"POOL_SATURATION\":0});",
+              "  save('prediction',r);",
+              "  save('metrics',{\"apiP95Ms\":221,\"sqlP95Ms\":31,\"paymentP95Ms\":155,\"dbWaitP95Ms\":11,\"poolUsedPct\":41.3,\"errorPct\":0.2});",
+              "  cv.set('fl13_next','9');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "09 · Unchanged history after HEALTHY",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents",
+        "description": "Unchanged history after HEALTHY"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '9') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('09 | Unchanged history after HEALTHY | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  ok(Array.isArray(r),'history is an array');",
+              "  const ids = r.map(row=>row.id);",
+              "  ok(new Set(ids).size===ids.length && ids.every(x=>Number.isSafeInteger(x) && x>0),'unique, positive, JS-safe IDs');",
+              "  const utc = str => {",
+              "    ok(typeof str === 'string' && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z$/.test(str),'UTC timestamp');",
+              "    return str.slice(0,19)+str.slice(19,-1).replace('.','').padEnd(9,'0');",
+              "  };",
+              "  r.forEach((row,i)=>{",
+              "    pm.expect(Object.keys(row).sort()).to.eql(['agreementPercentage','applicationName','createdAt','id','predictedCause','status']);",
+              "    const now = utc(row.createdAt);",
+              "    if (i) {",
+              "      const previous = utc(r[i-1].createdAt);",
+              "      ok(previous>now || (previous===now && r[i-1].id>row.id),'newest first, descending ID on ties');",
+              "    }",
+              "  });",
+              "  pm.expect(ids).to.eql(read('ids'));",
+              "  cv.set('fl13_next','10');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "10 · Reject quoted number",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/analyze",
+        "description": "Reject quoted number",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"apiP95Ms\": \"1500\",\n  \"sqlP95Ms\": 50,\n  \"paymentP95Ms\": 1300,\n  \"dbWaitP95Ms\": 10,\n  \"poolUsedPct\": 40,\n  \"errorPct\": 5\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '10') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('10 | Reject quoted number | HTTP 400', function () {",
+              "  pm.expect(pm.response.code).to.equal(400);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  pm.expect(Object.keys(r).sort()).to.eql(['error','fieldErrors','message','path','status']);",
+              "  ok(r.status===400 && r.path===\"/api/analyze\" && typeof r.message==='string' && r.message.length>0 && r.fieldErrors!==null && typeof r.fieldErrors==='object','ApiError contract');",
+              "  pm.expect(r.message).to.equal('Invalid or missing JSON request body');",
+              "  cv.set('fl13_next','11');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "11 · Unchanged history after quoted number",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents",
+        "description": "Unchanged history after quoted number"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '11') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('11 | Unchanged history after quoted number | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  ok(Array.isArray(r),'history is an array');",
+              "  const ids = r.map(row=>row.id);",
+              "  ok(new Set(ids).size===ids.length && ids.every(x=>Number.isSafeInteger(x) && x>0),'unique, positive, JS-safe IDs');",
+              "  const utc = str => {",
+              "    ok(typeof str === 'string' && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z$/.test(str),'UTC timestamp');",
+              "    return str.slice(0,19)+str.slice(19,-1).replace('.','').padEnd(9,'0');",
+              "  };",
+              "  r.forEach((row,i)=>{",
+              "    pm.expect(Object.keys(row).sort()).to.eql(['agreementPercentage','applicationName','createdAt','id','predictedCause','status']);",
+              "    const now = utc(row.createdAt);",
+              "    if (i) {",
+              "      const previous = utc(r[i-1].createdAt);",
+              "      ok(previous>now || (previous===now && r[i-1].id>row.id),'newest first, descending ID on ties');",
+              "    }",
+              "  });",
+              "  pm.expect(ids).to.eql(read('ids'));",
+              "  cv.set('fl13_next','12');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "12 · Reject missing errorPct",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/analyze",
+        "description": "Reject missing errorPct",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"apiP95Ms\": 1500,\n  \"sqlP95Ms\": 50,\n  \"paymentP95Ms\": 1300,\n  \"dbWaitP95Ms\": 10,\n  \"poolUsedPct\": 40\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '12') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('12 | Reject missing errorPct | HTTP 400', function () {",
+              "  pm.expect(pm.response.code).to.equal(400);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  pm.expect(Object.keys(r).sort()).to.eql(['error','fieldErrors','message','path','status']);",
+              "  ok(r.status===400 && r.path===\"/api/analyze\" && typeof r.message==='string' && r.message.length>0 && r.fieldErrors!==null && typeof r.fieldErrors==='object','ApiError contract');",
+              "  ok(Object.prototype.hasOwnProperty.call(r.fieldErrors,\"errorPct\"),'expected field error');",
+              "  cv.set('fl13_next','13');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "13 · Unchanged history after missing errorPct",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents",
+        "description": "Unchanged history after missing errorPct"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '13') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('13 | Unchanged history after missing errorPct | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  ok(Array.isArray(r),'history is an array');",
+              "  const ids = r.map(row=>row.id);",
+              "  ok(new Set(ids).size===ids.length && ids.every(x=>Number.isSafeInteger(x) && x>0),'unique, positive, JS-safe IDs');",
+              "  const utc = str => {",
+              "    ok(typeof str === 'string' && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z$/.test(str),'UTC timestamp');",
+              "    return str.slice(0,19)+str.slice(19,-1).replace('.','').padEnd(9,'0');",
+              "  };",
+              "  r.forEach((row,i)=>{",
+              "    pm.expect(Object.keys(row).sort()).to.eql(['agreementPercentage','applicationName','createdAt','id','predictedCause','status']);",
+              "    const now = utc(row.createdAt);",
+              "    if (i) {",
+              "      const previous = utc(r[i-1].createdAt);",
+              "      ok(previous>now || (previous===now && r[i-1].id>row.id),'newest first, descending ID on ties');",
+              "    }",
+              "  });",
+              "  pm.expect(ids).to.eql(read('ids'));",
+              "  cv.set('fl13_next','14');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "14 · Reject negative SQL latency",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/analyze",
+        "description": "Reject negative SQL latency",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"apiP95Ms\": 1500,\n  \"sqlP95Ms\": -1,\n  \"paymentP95Ms\": 1300,\n  \"dbWaitP95Ms\": 10,\n  \"poolUsedPct\": 40,\n  \"errorPct\": 5\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '14') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('14 | Reject negative SQL latency | HTTP 400', function () {",
+              "  pm.expect(pm.response.code).to.equal(400);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  pm.expect(Object.keys(r).sort()).to.eql(['error','fieldErrors','message','path','status']);",
+              "  ok(r.status===400 && r.path===\"/api/analyze\" && typeof r.message==='string' && r.message.length>0 && r.fieldErrors!==null && typeof r.fieldErrors==='object','ApiError contract');",
+              "  ok(Object.prototype.hasOwnProperty.call(r.fieldErrors,\"sqlP95Ms\"),'expected field error');",
+              "  cv.set('fl13_next','15');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "15 · Unchanged history after negative SQL latency",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents",
+        "description": "Unchanged history after negative SQL latency"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '15') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('15 | Unchanged history after negative SQL latency | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  ok(Array.isArray(r),'history is an array');",
+              "  const ids = r.map(row=>row.id);",
+              "  ok(new Set(ids).size===ids.length && ids.every(x=>Number.isSafeInteger(x) && x>0),'unique, positive, JS-safe IDs');",
+              "  const utc = str => {",
+              "    ok(typeof str === 'string' && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z$/.test(str),'UTC timestamp');",
+              "    return str.slice(0,19)+str.slice(19,-1).replace('.','').padEnd(9,'0');",
+              "  };",
+              "  r.forEach((row,i)=>{",
+              "    pm.expect(Object.keys(row).sort()).to.eql(['agreementPercentage','applicationName','createdAt','id','predictedCause','status']);",
+              "    const now = utc(row.createdAt);",
+              "    if (i) {",
+              "      const previous = utc(r[i-1].createdAt);",
+              "      ok(previous>now || (previous===now && r[i-1].id>row.id),'newest first, descending ID on ties');",
+              "    }",
+              "  });",
+              "  pm.expect(ids).to.eql(read('ids'));",
+              "  cv.set('fl13_next','16');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "16 · Reject pool over 100%",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/analyze",
+        "description": "Reject pool over 100%",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"apiP95Ms\": 1500,\n  \"sqlP95Ms\": 50,\n  \"paymentP95Ms\": 1300,\n  \"dbWaitP95Ms\": 10,\n  \"poolUsedPct\": 101,\n  \"errorPct\": 5\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '16') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('16 | Reject pool over 100% | HTTP 400', function () {",
+              "  pm.expect(pm.response.code).to.equal(400);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  pm.expect(Object.keys(r).sort()).to.eql(['error','fieldErrors','message','path','status']);",
+              "  ok(r.status===400 && r.path===\"/api/analyze\" && typeof r.message==='string' && r.message.length>0 && r.fieldErrors!==null && typeof r.fieldErrors==='object','ApiError contract');",
+              "  ok(Object.prototype.hasOwnProperty.call(r.fieldErrors,\"poolUsedPct\"),'expected field error');",
+              "  cv.set('fl13_next','17');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "17 · Unchanged history after pool over 100%",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents",
+        "description": "Unchanged history after pool over 100%"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '17') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('17 | Unchanged history after pool over 100% | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  ok(Array.isArray(r),'history is an array');",
+              "  const ids = r.map(row=>row.id);",
+              "  ok(new Set(ids).size===ids.length && ids.every(x=>Number.isSafeInteger(x) && x>0),'unique, positive, JS-safe IDs');",
+              "  const utc = str => {",
+              "    ok(typeof str === 'string' && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z$/.test(str),'UTC timestamp');",
+              "    return str.slice(0,19)+str.slice(19,-1).replace('.','').padEnd(9,'0');",
+              "  };",
+              "  r.forEach((row,i)=>{",
+              "    pm.expect(Object.keys(row).sort()).to.eql(['agreementPercentage','applicationName','createdAt','id','predictedCause','status']);",
+              "    const now = utc(row.createdAt);",
+              "    if (i) {",
+              "      const previous = utc(r[i-1].createdAt);",
+              "      ok(previous>now || (previous===now && r[i-1].id>row.id),'newest first, descending ID on ties');",
+              "    }",
+              "  });",
+              "  pm.expect(ids).to.eql(read('ids'));",
+              "  cv.set('fl13_next','18');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "18 · SLOW_SQL · saves one incident",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/analyze",
+        "description": "Synthetic Day 4 regression request. Expected SLOW_SQL. Agreement describes neighbor votes.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"apiP95Ms\": 1176,\n  \"sqlP95Ms\": 968,\n  \"paymentP95Ms\": 108,\n  \"dbWaitP95Ms\": 221,\n  \"poolUsedPct\": 92.7,\n  \"errorPct\": 4.6\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '18') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('18 | SLOW_SQL · saves one incident | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  const labels=['HEALTHY','SLOW_SQL','PAYMENT_DELAY','POOL_SATURATION'];",
+              "  const counts={HEALTHY:0,SLOW_SQL:0,PAYMENT_DELAY:0,POOL_SATURATION:0};",
+              "  ok(r.totalNeighbors===5 && Array.isArray(r.neighbors) && r.neighbors.length===5,'five neighbors');",
+              "  r.neighbors.forEach((n,i)=>{",
+              "    ok(labels.includes(n.label) && Number.isFinite(n.distance) && n.distance>=0,'label and distance');",
+              "    ok(i===0 || r.neighbors[i-1].distance<=n.distance,'ranked by distance');",
+              "    counts[n.label]++;",
+              "  });",
+              "  pm.expect(r.votes).to.eql(counts);",
+              "  const top=Math.max(...Object.values(counts));",
+              "  ok(r.topVotes===top && r.agreementPercentage===20*top,'vote count and agreement');",
+              "  ok(r.cause===(top<3?'REVIEW':labels.find(k=>counts[k]===top)),'majority rule');",
+              "  ",
+              "  pm.expect(r.cause).to.equal(\"SLOW_SQL\");",
+              "  pm.expect(r.neighbors.map(n=>n.caseId)).to.eql([\"train-340\",\"train-229\",\"train-293\",\"train-249\",\"train-395\"]);",
+              "  pm.expect(r.votes).to.eql({\"HEALTHY\":0,\"SLOW_SQL\":5,\"PAYMENT_DELAY\":0,\"POOL_SATURATION\":0});",
+              "  save('prediction',r);",
+              "  save('metrics',{\"apiP95Ms\":1176,\"sqlP95Ms\":968,\"paymentP95Ms\":108,\"dbWaitP95Ms\":221,\"poolUsedPct\":92.7,\"errorPct\":4.6});",
+              "  cv.set('fl13_next','19');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "19 · Find new SLOW_SQL ID",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents",
+        "description": "Find new SLOW_SQL ID"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '19') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('19 | Find new SLOW_SQL ID | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  ok(Array.isArray(r),'history is an array');",
+              "  const ids = r.map(row=>row.id);",
+              "  ok(new Set(ids).size===ids.length && ids.every(x=>Number.isSafeInteger(x) && x>0),'unique, positive, JS-safe IDs');",
+              "  const utc = str => {",
+              "    ok(typeof str === 'string' && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z$/.test(str),'UTC timestamp');",
+              "    return str.slice(0,19)+str.slice(19,-1).replace('.','').padEnd(9,'0');",
+              "  };",
+              "  r.forEach((row,i)=>{",
+              "    pm.expect(Object.keys(row).sort()).to.eql(['agreementPercentage','applicationName','createdAt','id','predictedCause','status']);",
+              "    const now = utc(row.createdAt);",
+              "    if (i) {",
+              "      const previous = utc(r[i-1].createdAt);",
+              "      ok(previous>now || (previous===now && r[i-1].id>row.id),'newest first, descending ID on ties');",
+              "    }",
+              "  });",
+              "  ",
+              "  const old = new Set(read('ids'));",
+              "  const added = r.filter(row=>!old.has(row.id));",
+              "  ok(added.length===1 && ids.length===old.size+1,'one new incident and no lost rows');",
+              "  const summary = added[0], p=read('prediction');",
+              "  ok(summary.status==='OPEN' && summary.predictedCause===p.cause && summary.agreementPercentage===p.agreementPercentage,'original prediction and OPEN status');",
+              "  ok(/^step13-[a-z0-9-]+$/.test(summary.applicationName),'run the provided server launcher');",
+              "  if(cv.get('fl13_tag')) pm.expect(summary.applicationName).to.equal(read('tag'));",
+              "  save('tag',summary.applicationName);",
+              "  save('ids',ids);",
+              "  save('summary',summary);",
+              "  save('latest',summary.id);",
+              "  cv.set('fl13_next','20');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "20 · Compare SLOW_SQL detail",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents/{{fl13_latest}}",
+        "description": "Compare SLOW_SQL detail"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '20') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');",
+              "pm.variables.set('fl13_latest', cv.get('fl13_latest'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('20 | Compare SLOW_SQL detail | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  const p=read('prediction'), summary=read('summary'), metrics=read('metrics');",
+              "  Object.keys(summary).forEach(k=>pm.expect(r[k],k).to.equal(summary[k]));",
+              "  Object.keys(metrics).forEach(k=>pm.expect(r[k],k).to.equal(metrics[k]));",
+              "  ['votes','topVotes','totalNeighbors','agreementPercentage'].forEach(k=>pm.expect(r[k],k).to.eql(p[k]));",
+              "  ok(r.predictedCause===p.cause && r.neighbors.length===5,'saved cause and five neighbors');",
+              "  r.neighbors.forEach((n,i)=>{",
+              "   const orig=p.neighbors[i];",
+              "   ok(n.rank===i+1 && n.caseId===orig.caseId && n.label===orig.label && Math.abs(n.distance-orig.distance)<1e-12,'saved evidence, rank '+(i+1));",
+              "  });",
+              "  cv.set('fl13_next','21');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "21 · PAYMENT_DELAY · saves one incident",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/analyze",
+        "description": "Synthetic Day 4 regression request. Expected PAYMENT_DELAY. Agreement describes neighbor votes.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"apiP95Ms\": 1500,\n  \"sqlP95Ms\": 50,\n  \"paymentP95Ms\": 1300,\n  \"dbWaitP95Ms\": 10,\n  \"poolUsedPct\": 40,\n  \"errorPct\": 5\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '21') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('21 | PAYMENT_DELAY · saves one incident | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  const labels=['HEALTHY','SLOW_SQL','PAYMENT_DELAY','POOL_SATURATION'];",
+              "  const counts={HEALTHY:0,SLOW_SQL:0,PAYMENT_DELAY:0,POOL_SATURATION:0};",
+              "  ok(r.totalNeighbors===5 && Array.isArray(r.neighbors) && r.neighbors.length===5,'five neighbors');",
+              "  r.neighbors.forEach((n,i)=>{",
+              "    ok(labels.includes(n.label) && Number.isFinite(n.distance) && n.distance>=0,'label and distance');",
+              "    ok(i===0 || r.neighbors[i-1].distance<=n.distance,'ranked by distance');",
+              "    counts[n.label]++;",
+              "  });",
+              "  pm.expect(r.votes).to.eql(counts);",
+              "  const top=Math.max(...Object.values(counts));",
+              "  ok(r.topVotes===top && r.agreementPercentage===20*top,'vote count and agreement');",
+              "  ok(r.cause===(top<3?'REVIEW':labels.find(k=>counts[k]===top)),'majority rule');",
+              "  ",
+              "  pm.expect(r.cause).to.equal(\"PAYMENT_DELAY\");",
+              "  pm.expect(r.neighbors.map(n=>n.caseId)).to.eql([\"train-179\",\"train-373\",\"train-309\",\"train-147\",\"train-209\"]);",
+              "  pm.expect(r.votes).to.eql({\"HEALTHY\":0,\"SLOW_SQL\":0,\"PAYMENT_DELAY\":5,\"POOL_SATURATION\":0});",
+              "  save('prediction',r);",
+              "  save('metrics',{\"apiP95Ms\":1500,\"sqlP95Ms\":50,\"paymentP95Ms\":1300,\"dbWaitP95Ms\":10,\"poolUsedPct\":40,\"errorPct\":5});",
+              "  const paymentDistances = [0.4511353157924591, 0.6525620256985344, 0.7489060743763436, 1.0437191086314546, 1.0458570511567118];",
+              "  ok(r.neighbors.every((n,i)=>Math.abs(n.distance-paymentDistances[i])<1e-10),'original Day 4 payment distances');",
+              "  cv.set('fl13_next','22');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "22 · Find new PAYMENT_DELAY ID",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents",
+        "description": "Find new PAYMENT_DELAY ID"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '22') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('22 | Find new PAYMENT_DELAY ID | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  ok(Array.isArray(r),'history is an array');",
+              "  const ids = r.map(row=>row.id);",
+              "  ok(new Set(ids).size===ids.length && ids.every(x=>Number.isSafeInteger(x) && x>0),'unique, positive, JS-safe IDs');",
+              "  const utc = str => {",
+              "    ok(typeof str === 'string' && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z$/.test(str),'UTC timestamp');",
+              "    return str.slice(0,19)+str.slice(19,-1).replace('.','').padEnd(9,'0');",
+              "  };",
+              "  r.forEach((row,i)=>{",
+              "    pm.expect(Object.keys(row).sort()).to.eql(['agreementPercentage','applicationName','createdAt','id','predictedCause','status']);",
+              "    const now = utc(row.createdAt);",
+              "    if (i) {",
+              "      const previous = utc(r[i-1].createdAt);",
+              "      ok(previous>now || (previous===now && r[i-1].id>row.id),'newest first, descending ID on ties');",
+              "    }",
+              "  });",
+              "  ",
+              "  const old = new Set(read('ids'));",
+              "  const added = r.filter(row=>!old.has(row.id));",
+              "  ok(added.length===1 && ids.length===old.size+1,'one new incident and no lost rows');",
+              "  const summary = added[0], p=read('prediction');",
+              "  ok(summary.status==='OPEN' && summary.predictedCause===p.cause && summary.agreementPercentage===p.agreementPercentage,'original prediction and OPEN status');",
+              "  ok(/^step13-[a-z0-9-]+$/.test(summary.applicationName),'run the provided server launcher');",
+              "  if(cv.get('fl13_tag')) pm.expect(summary.applicationName).to.equal(read('tag'));",
+              "  save('tag',summary.applicationName);",
+              "  save('ids',ids);",
+              "  save('summary',summary);",
+              "  save('latest',summary.id);",
+              "  cv.set('fl13_next','23');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "23 · Compare PAYMENT_DELAY detail",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents/{{fl13_latest}}",
+        "description": "Compare PAYMENT_DELAY detail"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '23') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');",
+              "pm.variables.set('fl13_latest', cv.get('fl13_latest'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('23 | Compare PAYMENT_DELAY detail | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  const p=read('prediction'), summary=read('summary'), metrics=read('metrics');",
+              "  Object.keys(summary).forEach(k=>pm.expect(r[k],k).to.equal(summary[k]));",
+              "  Object.keys(metrics).forEach(k=>pm.expect(r[k],k).to.equal(metrics[k]));",
+              "  ['votes','topVotes','totalNeighbors','agreementPercentage'].forEach(k=>pm.expect(r[k],k).to.eql(p[k]));",
+              "  ok(r.predictedCause===p.cause && r.neighbors.length===5,'saved cause and five neighbors');",
+              "  r.neighbors.forEach((n,i)=>{",
+              "   const orig=p.neighbors[i];",
+              "   ok(n.rank===i+1 && n.caseId===orig.caseId && n.label===orig.label && Math.abs(n.distance-orig.distance)<1e-12,'saved evidence, rank '+(i+1));",
+              "  });",
+              "  cv.set('fl13_next','24');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "24 · POOL_SATURATION · saves one incident",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/analyze",
+        "description": "Synthetic Day 4 regression request. Expected POOL_SATURATION. Agreement describes neighbor votes.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"apiP95Ms\": 895,\n  \"sqlP95Ms\": 402,\n  \"paymentP95Ms\": 8,\n  \"dbWaitP95Ms\": 626,\n  \"poolUsedPct\": 100,\n  \"errorPct\": 5\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '24') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('24 | POOL_SATURATION · saves one incident | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  const labels=['HEALTHY','SLOW_SQL','PAYMENT_DELAY','POOL_SATURATION'];",
+              "  const counts={HEALTHY:0,SLOW_SQL:0,PAYMENT_DELAY:0,POOL_SATURATION:0};",
+              "  ok(r.totalNeighbors===5 && Array.isArray(r.neighbors) && r.neighbors.length===5,'five neighbors');",
+              "  r.neighbors.forEach((n,i)=>{",
+              "    ok(labels.includes(n.label) && Number.isFinite(n.distance) && n.distance>=0,'label and distance');",
+              "    ok(i===0 || r.neighbors[i-1].distance<=n.distance,'ranked by distance');",
+              "    counts[n.label]++;",
+              "  });",
+              "  pm.expect(r.votes).to.eql(counts);",
+              "  const top=Math.max(...Object.values(counts));",
+              "  ok(r.topVotes===top && r.agreementPercentage===20*top,'vote count and agreement');",
+              "  ok(r.cause===(top<3?'REVIEW':labels.find(k=>counts[k]===top)),'majority rule');",
+              "  ",
+              "  pm.expect(r.cause).to.equal(\"POOL_SATURATION\");",
+              "  pm.expect(r.neighbors.map(n=>n.caseId)).to.eql([\"train-138\",\"train-054\",\"train-007\",\"train-065\",\"train-018\"]);",
+              "  pm.expect(r.votes).to.eql({\"HEALTHY\":0,\"SLOW_SQL\":0,\"PAYMENT_DELAY\":0,\"POOL_SATURATION\":5});",
+              "  save('prediction',r);",
+              "  save('metrics',{\"apiP95Ms\":895,\"sqlP95Ms\":402,\"paymentP95Ms\":8,\"dbWaitP95Ms\":626,\"poolUsedPct\":100,\"errorPct\":5});",
+              "  cv.set('fl13_next','25');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "25 · Find new POOL_SATURATION ID",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents",
+        "description": "Find new POOL_SATURATION ID"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '25') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('25 | Find new POOL_SATURATION ID | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  ok(Array.isArray(r),'history is an array');",
+              "  const ids = r.map(row=>row.id);",
+              "  ok(new Set(ids).size===ids.length && ids.every(x=>Number.isSafeInteger(x) && x>0),'unique, positive, JS-safe IDs');",
+              "  const utc = str => {",
+              "    ok(typeof str === 'string' && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z$/.test(str),'UTC timestamp');",
+              "    return str.slice(0,19)+str.slice(19,-1).replace('.','').padEnd(9,'0');",
+              "  };",
+              "  r.forEach((row,i)=>{",
+              "    pm.expect(Object.keys(row).sort()).to.eql(['agreementPercentage','applicationName','createdAt','id','predictedCause','status']);",
+              "    const now = utc(row.createdAt);",
+              "    if (i) {",
+              "      const previous = utc(r[i-1].createdAt);",
+              "      ok(previous>now || (previous===now && r[i-1].id>row.id),'newest first, descending ID on ties');",
+              "    }",
+              "  });",
+              "  ",
+              "  const old = new Set(read('ids'));",
+              "  const added = r.filter(row=>!old.has(row.id));",
+              "  ok(added.length===1 && ids.length===old.size+1,'one new incident and no lost rows');",
+              "  const summary = added[0], p=read('prediction');",
+              "  ok(summary.status==='OPEN' && summary.predictedCause===p.cause && summary.agreementPercentage===p.agreementPercentage,'original prediction and OPEN status');",
+              "  ok(/^step13-[a-z0-9-]+$/.test(summary.applicationName),'run the provided server launcher');",
+              "  if(cv.get('fl13_tag')) pm.expect(summary.applicationName).to.equal(read('tag'));",
+              "  save('tag',summary.applicationName);",
+              "  save('ids',ids);",
+              "  save('summary',summary);",
+              "  save('latest',summary.id);",
+              "  cv.set('fl13_next','26');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "26 · Compare POOL_SATURATION detail",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents/{{fl13_latest}}",
+        "description": "Compare POOL_SATURATION detail"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '26') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');",
+              "pm.variables.set('fl13_latest', cv.get('fl13_latest'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('26 | Compare POOL_SATURATION detail | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  const p=read('prediction'), summary=read('summary'), metrics=read('metrics');",
+              "  Object.keys(summary).forEach(k=>pm.expect(r[k],k).to.equal(summary[k]));",
+              "  Object.keys(metrics).forEach(k=>pm.expect(r[k],k).to.equal(metrics[k]));",
+              "  ['votes','topVotes','totalNeighbors','agreementPercentage'].forEach(k=>pm.expect(r[k],k).to.eql(p[k]));",
+              "  ok(r.predictedCause===p.cause && r.neighbors.length===5,'saved cause and five neighbors');",
+              "  r.neighbors.forEach((n,i)=>{",
+              "   const orig=p.neighbors[i];",
+              "   ok(n.rank===i+1 && n.caseId===orig.caseId && n.label===orig.label && Math.abs(n.distance-orig.distance)<1e-12,'saved evidence, rank '+(i+1));",
+              "  });",
+              "  cv.set('fl13_next','27');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "27 · REVIEW · saves one incident",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/analyze",
+        "description": "Synthetic Day 4 regression request. Expected REVIEW. Agreement describes neighbor votes.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"apiP95Ms\": 700,\n  \"sqlP95Ms\": 250,\n  \"paymentP95Ms\": 300,\n  \"dbWaitP95Ms\": 50,\n  \"poolUsedPct\": 80,\n  \"errorPct\": 4\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '27') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('27 | REVIEW · saves one incident | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  const labels=['HEALTHY','SLOW_SQL','PAYMENT_DELAY','POOL_SATURATION'];",
+              "  const counts={HEALTHY:0,SLOW_SQL:0,PAYMENT_DELAY:0,POOL_SATURATION:0};",
+              "  ok(r.totalNeighbors===5 && Array.isArray(r.neighbors) && r.neighbors.length===5,'five neighbors');",
+              "  r.neighbors.forEach((n,i)=>{",
+              "    ok(labels.includes(n.label) && Number.isFinite(n.distance) && n.distance>=0,'label and distance');",
+              "    ok(i===0 || r.neighbors[i-1].distance<=n.distance,'ranked by distance');",
+              "    counts[n.label]++;",
+              "  });",
+              "  pm.expect(r.votes).to.eql(counts);",
+              "  const top=Math.max(...Object.values(counts));",
+              "  ok(r.topVotes===top && r.agreementPercentage===20*top,'vote count and agreement');",
+              "  ok(r.cause===(top<3?'REVIEW':labels.find(k=>counts[k]===top)),'majority rule');",
+              "  ",
+              "  pm.expect(r.cause).to.equal(\"REVIEW\");",
+              "  pm.expect(r.neighbors.map(n=>n.caseId)).to.eql([\"train-260\",\"train-263\",\"train-364\",\"train-162\",\"train-158\"]);",
+              "  pm.expect(r.votes).to.eql({\"HEALTHY\":0,\"SLOW_SQL\":2,\"PAYMENT_DELAY\":1,\"POOL_SATURATION\":2});",
+              "  save('prediction',r);",
+              "  save('metrics',{\"apiP95Ms\":700,\"sqlP95Ms\":250,\"paymentP95Ms\":300,\"dbWaitP95Ms\":50,\"poolUsedPct\":80,\"errorPct\":4});",
+              "  cv.set('fl13_next','28');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "28 · Find new REVIEW ID",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents",
+        "description": "Find new REVIEW ID"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '28') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('28 | Find new REVIEW ID | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  ok(Array.isArray(r),'history is an array');",
+              "  const ids = r.map(row=>row.id);",
+              "  ok(new Set(ids).size===ids.length && ids.every(x=>Number.isSafeInteger(x) && x>0),'unique, positive, JS-safe IDs');",
+              "  const utc = str => {",
+              "    ok(typeof str === 'string' && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?Z$/.test(str),'UTC timestamp');",
+              "    return str.slice(0,19)+str.slice(19,-1).replace('.','').padEnd(9,'0');",
+              "  };",
+              "  r.forEach((row,i)=>{",
+              "    pm.expect(Object.keys(row).sort()).to.eql(['agreementPercentage','applicationName','createdAt','id','predictedCause','status']);",
+              "    const now = utc(row.createdAt);",
+              "    if (i) {",
+              "      const previous = utc(r[i-1].createdAt);",
+              "      ok(previous>now || (previous===now && r[i-1].id>row.id),'newest first, descending ID on ties');",
+              "    }",
+              "  });",
+              "  ",
+              "  const old = new Set(read('ids'));",
+              "  const added = r.filter(row=>!old.has(row.id));",
+              "  ok(added.length===1 && ids.length===old.size+1,'one new incident and no lost rows');",
+              "  const summary = added[0], p=read('prediction');",
+              "  ok(summary.status==='OPEN' && summary.predictedCause===p.cause && summary.agreementPercentage===p.agreementPercentage,'original prediction and OPEN status');",
+              "  ok(/^step13-[a-z0-9-]+$/.test(summary.applicationName),'run the provided server launcher');",
+              "  if(cv.get('fl13_tag')) pm.expect(summary.applicationName).to.equal(read('tag'));",
+              "  save('tag',summary.applicationName);",
+              "  save('ids',ids);",
+              "  save('summary',summary);",
+              "  save('latest',summary.id);",
+              "  cv.set('fl13_next','29');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    },
+    {
+      "name": "29 · Compare REVIEW detail",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "http://127.0.0.1:8080/api/incidents/{{fl13_latest}}",
+        "description": "Compare REVIEW detail"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "",
+              "if (cv.get('fl13_next') !== '29') {",
+              "  console.warn('Skipped. Start at 01 and stop at the first failed check.');",
+              "  pm.execution.skipRequest();",
+              "}",
+              "cv.set('fl13_next','waiting');",
+              "pm.variables.set('fl13_latest', cv.get('fl13_latest'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const cv = pm.collectionVariables;",
+              "const read = k => JSON.parse(cv.get('fl13_'+k));",
+              "const save = (k,v) => cv.set('fl13_'+k, JSON.stringify(v));",
+              "const ok = (v,reason) => pm.expect(Boolean(v),reason).to.equal(true);",
+              "pm.test('29 | Compare REVIEW detail | HTTP 200', function () {",
+              "  pm.expect(pm.response.code).to.equal(200);",
+              "  ok(/json/i.test(pm.response.headers.get('Content-Type') || ''),'JSON content type');",
+              "  const r = pm.response.json();",
+              "  const p=read('prediction'), summary=read('summary'), metrics=read('metrics');",
+              "  Object.keys(summary).forEach(k=>pm.expect(r[k],k).to.equal(summary[k]));",
+              "  Object.keys(metrics).forEach(k=>pm.expect(r[k],k).to.equal(metrics[k]));",
+              "  ['votes','topVotes','totalNeighbors','agreementPercentage'].forEach(k=>pm.expect(r[k],k).to.eql(p[k]));",
+              "  ok(r.predictedCause===p.cause && r.neighbors.length===5,'saved cause and five neighbors');",
+              "  r.neighbors.forEach((n,i)=>{",
+              "   const orig=p.neighbors[i];",
+              "   ok(n.rank===i+1 && n.caseId===orig.caseId && n.label===orig.label && Math.abs(n.distance-orig.distance)<1e-12,'saved evidence, rank '+(i+1));",
+              "  });",
+              "  cv.set('fl13_next','30');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "response": []
+    }
+  ]
+}

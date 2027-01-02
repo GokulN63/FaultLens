@@ -79,3 +79,35 @@ CloudBill will submit six measurements for each time window. They cover API late
 The first classifier will compare each window with five nearest training cases. A majority selects `HEALTHY`, `SLOW_SQL`, `PAYMENT_DELAY` or `POOL_SATURATION`. Without a majority the result will be `REVIEW`. A developer will see the supporting measurements and record a confirmed cause separately.
 
 Evaluation will use a held-out test set. Normalization will be fitted on training cases only. Fixed rules and KNN will be compared on the same test cases, with synthetic data identified separately from real measurements. Model evaluation is pending.
+
+<!-- faultlens-incidents-start -->
+## Incident analysis and history
+
+FaultLens uses six measurements from an application to suggest a likely cause for a slow or failing request. It compares a normalized metric window with five labeled training cases. The API returns the matching cases and their distances so a developer can inspect the evidence.
+
+| Method | Path | Result |
+|---|---|---|
+| GET | `/actuator/health` | Application health |
+| POST | `/api/analyze` | Prediction, vote counts and five nearest cases |
+| GET | `/api/incidents` | Summaries ordered by creation time and ID, newest first |
+| GET | `/api/incidents/{id}` | Stored measurements, prediction and ranked evidence |
+
+Three or more votes select a category. Without a majority, the result is `REVIEW`. A healthy window creates no incident. Each other successful analysis saves one open incident with five evidence rows in MySQL. The original prediction and any later human confirmation have separate fields.
+
+### Run locally
+
+Use Java 21, the Maven wrapper in `faultlens/` and MySQL 8.4. Follow the [database setup and ER diagram](docs/incident-database.md) first. Provide `DB_USERNAME` and `DB_PASSWORD` through the environment. The optional `MONITORED_APPLICATION` label defaults to `local-demo`.
+
+```sh
+cd faultlens
+./mvnw spring-boot:run
+```
+
+With the application running, try a read-only request in a second terminal.
+
+```sh
+curl -i http://127.0.0.1:8080/api/incidents
+```
+
+See the [REST API examples](docs/incident-api.md) and [test guide](docs/incident-testing.md). The examples use synthetic data. Neighbor agreement measures support among the five selected cases. Model accuracy requires a separate evaluation on held-out examples.
+<!-- faultlens-incidents-end -->

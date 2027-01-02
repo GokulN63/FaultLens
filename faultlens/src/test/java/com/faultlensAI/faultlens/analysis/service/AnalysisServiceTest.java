@@ -1,5 +1,13 @@
 package com.faultlensAI.faultlens.analysis.service;
 
+import com.faultlensAI.faultlens.incident.service.IncidentService;
+import com.faultlensAI.faultlens.ml.model.IncidentType;
+import org.springframework.dao.DataAccessResourceFailureException;
+import java.util.stream.IntStream;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.verifyNoInteractions;
+
 import com.faultlensAI.faultlens.analysis.dto.AnalyzeRequest;
 import com.faultlensAI.faultlens.analysis.dto.AnalyzeResponse;
 import com.faultlensAI.faultlens.analysis.dto.AnalyzeResponse.NeighborResponse;
@@ -23,8 +31,8 @@ class AnalysisServiceTest {
     private final PredictionService predictionService =
             mock(PredictionService.class);
 
-    private final AnalysisService service =
-            new AnalysisService(predictionService);
+    private final IncidentService incidentService = mock(IncidentService.class);
+    private final AnalysisService service = new AnalysisService(predictionService, incidentService);
 
     // Test 1 - Successful payment delay prediction
     @Test
@@ -74,6 +82,8 @@ class AnalysisServiceTest {
         verify(predictionService).predict(expectedSample);
         verifyNoMoreInteractions(predictionService);
 
+        verify(incidentService).saveIfRequired(eq(expectedSample), same(result));
+        verifyNoMoreInteractions(incidentService);
         assertEquals(PAYMENT_DELAY, response.cause());
         assertEquals(5, response.topVotes());
         assertEquals(5, response.totalNeighbors());
@@ -134,6 +144,8 @@ class AnalysisServiceTest {
         verify(predictionService).predict(expectedSample);
         verifyNoMoreInteractions(predictionService);
 
+        verify(incidentService).saveIfRequired(eq(expectedSample), same(result));
+        verifyNoMoreInteractions(incidentService);
         assertEquals(REVIEW, response.cause());
         assertEquals(2, response.topVotes());
         assertEquals(5, response.totalNeighbors());
@@ -175,12 +187,54 @@ class AnalysisServiceTest {
         );
 
         assertSame(failure, actual);
+        verifyNoInteractions(incidentService);
 
         verify(predictionService).predict(expectedSample);
         verifyNoMoreInteractions(predictionService);
     }
 
     // Verify all five nearest neighbors
+    @Test
+    void healthyDoesNotEnterThePersistenceService() {
+        var request = new AnalyzeRequest(221.0, 31.0, 155.0, 11.0, 41.3, 0.2);
+        var sample = new MetricSample(221, 31, 155, 11, 41.3, 0.2);
+        var result = unanimousPrediction(HEALTHY);
+        when(predictionService.predict(sample)).thenReturn(result);
+
+        assertEquals(HEALTHY, service.analyze(request).cause());
+
+        verify(predictionService).predict(sample);
+        verifyNoMoreInteractions(predictionService);
+        verifyNoInteractions(incidentService);
+    }
+
+    @Test
+    void propagatesPersistenceFailureWithoutPredictingTwice() {
+        var request = new AnalyzeRequest(1500.0, 50.0, 1300.0, 10.0, 40.0, 5.0);
+        var sample = new MetricSample(1500, 50, 1300, 10, 40, 5);
+        var result = unanimousPrediction(PAYMENT_DELAY);
+        var failure = new DataAccessResourceFailureException("Simulated write failure");
+        when(predictionService.predict(sample)).thenReturn(result);
+        when(incidentService.saveIfRequired(sample, result)).thenThrow(failure);
+
+        assertSame(failure, assertThrows(DataAccessResourceFailureException.class,
+                () -> service.analyze(request)));
+
+        verify(predictionService).predict(sample);
+        verify(incidentService).saveIfRequired(sample, result);
+        verifyNoMoreInteractions(predictionService, incidentService);
+    }
+
+    // Synthetic unit-test evidence. No classifier or dataset access.
+    private static PredictionResult unanimousPrediction(IncidentType type) {
+        var neighbors = IntStream.rangeClosed(1, 5)
+                .mapToObj(rank -> new Neighbor("train-00" + rank, type, rank / 10.0))
+                .toList();
+        return new PredictionResult(type, 5, 5, 100.0, neighbors,
+                Map.of(HEALTHY, type == HEALTHY ? 5 : 0, PAYMENT_DELAY, type == PAYMENT_DELAY ? 5 : 0,
+                        SLOW_SQL, 0, POOL_SATURATION, 0));
+    }
+
     private static void assertEvidence(
             List<Neighbor> expected,
             AnalyzeResponse response) {

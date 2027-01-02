@@ -1,5 +1,8 @@
 package com.faultlensAI.faultlens.analysis.service;
 
+import com.faultlensAI.faultlens.incident.service.IncidentService;
+import com.faultlensAI.faultlens.ml.model.IncidentType;
+
 import com.faultlensAI.faultlens.analysis.dto.AnalyzeRequest;
 import com.faultlensAI.faultlens.analysis.dto.AnalyzeResponse;
 import com.faultlensAI.faultlens.analysis.dto.AnalyzeResponse.NeighborResponse;
@@ -15,10 +18,12 @@ import java.util.List;
 public class AnalysisService {
 
     private final PredictionService predictionService;
+    private final IncidentService incidentService;
 
     // Constructor dependency injection
-    public AnalysisService(PredictionService predictionService) {
+    public AnalysisService(PredictionService predictionService, IncidentService incidentService) {
         this.predictionService = predictionService;
+        this.incidentService = incidentService;
     }
 
     // Main analysis operation
@@ -29,6 +34,10 @@ public class AnalysisService {
 
         // Execute the existing KNN prediction
         PredictionResult result = predictionService.predict(sample);
+        // Avoid opening a write transaction for a healthy window.
+        if (result.predictedType() != IncidentType.HEALTHY) {
+            incidentService.saveIfRequired(sample, result);
+        }
 
         // Convert ML result into API response
         return toAnalyzeResponse(result);

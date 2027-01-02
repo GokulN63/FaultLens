@@ -1,5 +1,7 @@
 package com.faultlensAI.faultlens.exception;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -161,5 +163,19 @@ public class GlobalExceptionHandler
             case 500 -> "An unexpected server error occurred";
             default -> "Request could not be processed";
         };
+    }
+
+    @ExceptionHandler(InvalidIncidentIdException.class)
+    public ResponseEntity<ApiError> handleInvalidIncidentId(
+            InvalidIncidentIdException ex, HttpServletRequest request) {
+        return ResponseEntity.badRequest().body(new ApiError(
+                400, "Bad Request", ex.getMessage(), request.getRequestURI(), Map.of()));
+    }
+
+    @ExceptionHandler(IncidentNotFoundException.class)
+    public ResponseEntity<ApiError> handleIncidentNotFound(
+            IncidentNotFoundException ex, HttpServletRequest request) {
+        return ResponseEntity.status(404).body(new ApiError(
+                404, "Not Found", ex.getMessage(), request.getRequestURI(), Map.of()));
     }
 }

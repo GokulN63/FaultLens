@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
+@org.springframework.context.annotation.Import(AnalysisHttpRollbackConfig.class)
 class AnalysisIntegrationTest {
 
     private static final String PATH = "/api/analyze";
